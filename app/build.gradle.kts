@@ -52,4 +52,9 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // Offline P2P Mesh (Google Nearby Connections)
+    implementation("com.google.android.gms:play-services-nearby:19.3.0")
+
+    // Fast JSON Serialization for Mesh Packets & Offline Storage
+    implementation("com.google.code.gson:gson:2.11.0")
 }
