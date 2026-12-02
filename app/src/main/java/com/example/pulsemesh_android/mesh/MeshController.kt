@@ -2,6 +2,9 @@ package com.example.pulsemesh_android.mesh
 
 import android.content.Context
 import com.example.pulsemesh_android.data.LocalStore
+import com.example.pulsemesh_android.hardware.AlertEngine
+import com.example.pulsemesh_android.hardware.LocationHelper
+import com.example.pulsemesh_android.hardware.SmsHelper
 import com.example.pulsemesh_android.model.AlertCategory
 import com.example.pulsemesh_android.model.MeshPacket
 import com.example.pulsemesh_android.model.PacketMode
@@ -12,10 +15,13 @@ class MeshController(context: Context) {
 
     private val store = LocalStore(context.applicationContext)
     private val gson = Gson()
+    private val alertEngine = AlertEngine(context.applicationContext)
+    private val locationHelper = LocationHelper(context.applicationContext)
+    private val smsHelper = SmsHelper(context.applicationContext)
 
-    // Profile nahi hai to ek baar banao aur save karo, dobara nahi badlega
-    val profile: UserProfile = store.getProfile()
+    var profile: UserProfile = store.getProfile()
         ?: UserProfile(displayName = "Survivor").also { store.saveProfile(it) }
+        private set
 
     private val seenIds = mutableSetOf<String>()
     private val mesh = NearbyMeshManager(context.applicationContext, profile.guestId)
@@ -25,9 +31,7 @@ class MeshController(context: Context) {
     var onStatus: ((String) -> Unit)? = null
 
     fun start() {
-        // Purane packets ke IDs load karo, taaki restart ke baad bhi duplicate na aaye
         store.getPackets().forEach { seenIds.add(it.id) }
-
         mesh.onPacketReceived = { fromId, bytes -> handleIncoming(fromId, bytes) }
         mesh.onPeerChanged = { onPeerCountChanged?.invoke(it) }
         mesh.onStatusChanged = { onStatus?.invoke(it) }
@@ -38,6 +42,15 @@ class MeshController(context: Context) {
     fun peerCount(): Int = mesh.peerCount()
 
     fun getHistory(): List<MeshPacket> = store.getPackets()
+
+    fun saveEmergencyNumber(number: String) {
+        profile = profile.copy(emergencySmsNumber = number.trim())
+        store.saveProfile(profile)
+    }
+
+    fun muteCurrentAlert() {
+        alertEngine.muteCurrentAlert()
+    }
 
     fun sendChat(text: String): MeshPacket {
         val packet = MeshPacket(
@@ -67,6 +80,14 @@ class MeshController(context: Context) {
         return packet
     }
 
+    // GPS leke SOS bhejta hai, live fix nahi mila to cached location use hogi
+    fun sendSosWithGps(category: AlertCategory, text: String, onDone: (MeshPacket) -> Unit) {
+        locationHelper.getLocation { lat, lng, _ ->
+            val packet = sendSos(category, text, lat, lng)
+            onDone(packet)
+        }
+    }
+
     private fun deliverOwn(packet: MeshPacket) {
         seenIds.add(packet.id)
         store.savePacket(packet)
@@ -79,22 +100,48 @@ class MeshController(context: Context) {
             gson.fromJson(String(bytes, Charsets.UTF_8), MeshPacket::class.java)
         }.getOrNull() ?: return
 
-        // Deduplication: ye packet pehle dekh chuke hain to dobara kuch mat karo
         val isNew: Boolean = synchronized(seenIds) { seenIds.add(packet.id) }
         if (!isNew) return
 
         store.savePacket(packet)
         onNewPacket?.invoke(packet)
 
-        // Multi-hop relay: TTL bacha hai aur packet mera khud ka nahi hai to aage bhejo
+        if (packet.mode == PacketMode.SOS) {
+            alertEngine.trigger(packet)
+            tryEdgeSms(packet)
+        } else if (packet.mode == PacketMode.CHAT) {
+            alertEngine.triggerChatTick()
+        }
+
         if (packet.ttl > 0 && packet.srcId != profile.guestId) {
             val relayed = packet.copy(ttl = packet.ttl - 1, hops = packet.hops + 1)
             mesh.sendToAllExcept(fromEndpointId, gson.toJson(relayed).toByteArray(Charsets.UTF_8))
         }
     }
 
+    private fun tryEdgeSms(packet: MeshPacket) {
+        if (packet.smsSent) return
+        val number = profile.emergencySmsNumber
+        if (number.isBlank()) return
+        val sent = smsHelper.sendEdgeSms(packet, number)
+        if (sent) {
+            store.savePacket(packet.copy(smsSent = true))
+            val ack = MeshPacket(
+                mode = PacketMode.SMS_SENT_ACK,
+                cat = packet.cat,
+                ttl = 3,
+                srcId = profile.guestId,
+                srcName = profile.displayName,
+                payload = "SMS_SENT:${packet.id}"
+            )
+            seenIds.add(ack.id)
+            store.savePacket(ack)
+            mesh.sendToAll(gson.toJson(ack).toByteArray(Charsets.UTF_8))
+            onNewPacket?.invoke(ack)
+        }
+    }
+
     private fun resendStoredSos() {
-        // Store-and-forward: naya peer aaya to last 5 SOS dobara bhejo
         val recent = store.getPackets()
             .filter { it.mode == PacketMode.SOS && it.ttl > 0 }
             .takeLast(5)
@@ -104,6 +151,7 @@ class MeshController(context: Context) {
     }
 
     fun stop() {
+        alertEngine.stop()
         mesh.stop()
     }
 }

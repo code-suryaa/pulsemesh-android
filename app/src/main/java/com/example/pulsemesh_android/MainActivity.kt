@@ -1,7 +1,6 @@
 package com.example.pulsemesh_android
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +34,22 @@ class MainActivity : ComponentActivity() {
     private var peerCount by mutableStateOf(0)
     private var status by mutableStateOf("Starting...")
     private var messages by mutableStateOf<List<MeshPacket>>(emptyList())
+    private var emergencyNumber by mutableStateOf("")
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             val allGranted = result.values.all { it }
             status = if (allGranted) "Permissions granted" else "Some permissions denied - mesh may not work"
             controller.start()
+        }
+
+    private val smsPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            status = if (result.values.all { it }) {
+                "SMS permission granted - Edge SMS ready"
+            } else {
+                "SMS permission denied"
+            }
         }
 
     private fun requiredPermissions(): Array<String> {
@@ -68,8 +78,8 @@ class MainActivity : ComponentActivity() {
             messages = (messages + packet).takeLast(20)
         }
         messages = controller.getHistory()
+        emergencyNumber = controller.profile.emergencySmsNumber
 
-        // SEND_SMS yahan nahi maang rahe, wo Phase 3 me Edge SMS on karne pe maangenge
         permissionLauncher.launch(requiredPermissions())
 
         setContent {
@@ -78,35 +88,76 @@ class MainActivity : ComponentActivity() {
                     .fillMaxSize()
                     .padding(16.dp)
             ) {
-                Text("PulseMesh - Phase 2 Test")
+                Text("PulseMesh - Phase 3 Test")
                 Spacer(Modifier.height(12.dp))
                 Text("My ID: ${controller.profile.guestId}")
                 Text("Name: ${controller.profile.displayName}")
                 Text("Peers: $peerCount")
                 Text("Status: $status")
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
 
+                OutlinedTextField(
+                    value = emergencyNumber,
+                    onValueChange = { emergencyNumber = it },
+                    label = { Text("Emergency SMS Number") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        controller.sendChat("Hello from ${controller.profile.guestId}")
+                        controller.saveEmergencyNumber(emergencyNumber)
+                        status = "Emergency number saved"
                     }
+                ) { Text("Save Emergency Number") }
+
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        smsPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.SEND_SMS,
+                                Manifest.permission.READ_PHONE_STATE
+                            )
+                        )
+                    }
+                ) { Text("Enable Edge SMS") }
+
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { controller.sendChat("Hello from ${controller.profile.guestId}") }
                 ) { Text("Send Test Chat") }
 
                 Spacer(Modifier.height(8.dp))
-
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        controller.sendSos(AlertCategory.MEDICAL, "TEST SOS Medical - need help")
+                        status = "Getting GPS..."
+                        controller.sendSosWithGps(AlertCategory.MEDICAL, "TEST SOS Medical - need help") {
+                            status = "SOS sent with GPS"
+                        }
                     }
-                ) { Text("Send Test SOS (Medical)") }
+                ) { Text("Send Test SOS (Medical + GPS)") }
+
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        controller.muteCurrentAlert()
+                        status = "Alarm muted - relay still ON"
+                    }
+                ) { Text("MUTE ALARM IN APK") }
 
                 Spacer(Modifier.height(16.dp))
                 Text("Messages:")
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(messages) { packet ->
-                        Text("${packet.srcName} [${packet.mode} ttl=${packet.ttl} hops=${packet.hops}] : ${packet.payload}")
+                        val loc = if (packet.lat != null && packet.lng != null) {
+                            " Loc: ${packet.lat}, ${packet.lng}"
+                        } else ""
+                        Text("${packet.srcName} [${packet.mode} ttl=${packet.ttl} hops=${packet.hops}] : ${packet.payload}$loc")
                     }
                 }
             }
