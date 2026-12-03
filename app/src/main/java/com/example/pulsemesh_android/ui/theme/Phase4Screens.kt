@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -74,9 +76,14 @@ fun MeshHomeScreen(
     onEnableSms: () -> Unit,
     onMute: () -> Unit,
     onGoChat: () -> Unit,
-    onGoSos: () -> Unit
+    onGoSos: () -> Unit,
+    gpsText: String,
+    edgeSmsReady: Boolean,
+    edgeSmsEnabled: Boolean,
+    hasSignal: Boolean,
+    onTestSms: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,6 +96,22 @@ fun MeshHomeScreen(
                 Text("Nodes live  •  $status", color = PulseMuted, fontSize = 13.sp)
                 Spacer(Modifier.height(12.dp))
                 Row { StatusChip("✈ Airplane OK"); Spacer(Modifier.width(8.dp)); StatusChip("0 KB Internet"); Spacer(Modifier.width(8.dp)); StatusChip("TTL 5") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text("GPS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(gpsText, color = PulseMuted, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    StatusChip("Edge SMS: ${if (edgeSmsReady) "ON" else "OFF"}", edgeSmsReady)
+                    Spacer(Modifier.width(8.dp))
+                    StatusChip("Signal: ${if (hasSignal) "Yes" else "No"}", hasSignal)
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onTestSms, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) { Text("Send Test SMS") }
+                Text("Test SMS needs signal — turn Airplane Mode OFF on this phone first.", color = PulseMuted, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -111,7 +134,9 @@ fun MeshHomeScreen(
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = onSaveEmergency, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PulseCyan, contentColor = Color.Black)) { Text("Save Emergency Number", fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onEnableSms, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) { Text("Enable Edge SMS") }
+                Button(onClick = onEnableSms, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) {
+                    Text(if (edgeSmsReady) "Edge SMS: ${if (edgeSmsEnabled) "ON — Tap to Disable" else "OFF — Tap to Enable"}" else "Enable Edge SMS")
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -122,6 +147,7 @@ fun MeshHomeScreen(
             Spacer(Modifier.width(10.dp))
             Button(onClick = onMute, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) { Text("Mute Alarm") }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -200,7 +226,7 @@ fun SosScreen(
         AlertCategory.EARTHQUAKE to "Heavy Morse",
         AlertCategory.CUSTOM to "650Hz  •  Morse"
     )
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("⚠  ${selected.label} SOS", color = PulseRed, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -269,7 +295,8 @@ fun SosScreen(
         Spacer(Modifier.height(12.dp))
         Button(onClick = onMute, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) { Text("MUTE ALARM IN APK  (LOCAL ONLY)") }
         Spacer(Modifier.height(8.dp))
-        Text("Mute sirf is phone ka alarm band karta hai — mesh relay chalta rehta hai.", color = PulseMuted, fontSize = 12.sp)
+        Text("Mute stops the alarm on this phone only — mesh relay keeps running.", color = PulseMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -284,11 +311,11 @@ fun RadarScreen(peerCount: Int, status: String) {
         ),
         label = "angle"
     )
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Mesh Radar", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("GNSS  •  Offline GPS  •  $status", color = PulseMuted, fontSize = 13.sp)
         Spacer(Modifier.height(20.dp))
-        Canvas(modifier = Modifier.size(280.dp)) {
+        Canvas(modifier = Modifier.size(240.dp)) {
             val c = Offset(size.width / 2f, size.height / 2f)
             drawCircle(color = PulseCyan.copy(alpha = 0.3f), radius = size.width / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
             drawCircle(color = PulseCyan.copy(alpha = 0.2f), radius = size.width / 3f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
@@ -306,15 +333,16 @@ fun RadarScreen(peerCount: Int, status: String) {
         }
         Spacer(Modifier.height(12.dp))
         Text("$peerCount node(s) live", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text("Radar sirf mesh nodes dikhata hai — Nearby se direction / distance nahi milta, isliye bearing fake nahi ki hai.", color = PulseMuted, fontSize = 12.sp)
+        Text("Radar shows mesh nodes only — Nearby provides no direction or distance, so no bearing is shown.", color = PulseMuted, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Survival Hardware Tools", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.height(8.dp))
                 Row { StatusChip("Morse Strobe", active = false); Spacer(Modifier.width(8.dp)); StatusChip("3kHz Whistle", active = false); Spacer(Modifier.width(8.dp)); StatusChip("BT Share APK", active = false) }
-                Text("Ye tools abhi wired nahi hain — Phase 5 me aayenge.", color = PulseMuted, fontSize = 12.sp)
+                Text("These tools are not wired yet — coming in Phase 5.", color = PulseMuted, fontSize = 12.sp)
             }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }

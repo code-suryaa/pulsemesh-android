@@ -172,7 +172,7 @@ fun GuestLoginScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("No server, no OTP. Bluetooth + Wi-Fi Direct se phone-to-phone mesh banta hai.", color = PulseMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Text("No server, no OTP. Bluetooth + Wi-Fi Direct creates a phone-to-phone mesh.", color = PulseMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(32.dp))
     }
 }
