@@ -19,6 +19,9 @@ class MeshController(context: Context) {
     private val locationHelper = LocationHelper(context.applicationContext)
     private val smsHelper = SmsHelper(context.applicationContext)
 
+    private val clearPrefs = context.applicationContext.getSharedPreferences("pulsemesh_clear", Context.MODE_PRIVATE)
+    private var clearedAt: Long = clearPrefs.getLong("cleared_at", 0L)
+
     var profile: UserProfile = store.getProfile()
         ?: UserProfile(displayName = "Survivor").also { store.saveProfile(it) }
         private set
@@ -31,7 +34,7 @@ class MeshController(context: Context) {
     var onStatus: ((String) -> Unit)? = null
 
     fun start() {
-        store.getPackets().forEach { seenIds.add(it.id) }
+        store.getPackets().filter { it.ts > clearedAt }.forEach { seenIds.add(it.id) }
         mesh.onPacketReceived = { fromId, bytes -> handleIncoming(fromId, bytes) }
         mesh.onPeerChanged = { onPeerCountChanged?.invoke(it) }
         mesh.onStatusChanged = { onStatus?.invoke(it) }
@@ -41,7 +44,13 @@ class MeshController(context: Context) {
 
     fun peerCount(): Int = mesh.peerCount()
 
-    fun getHistory(): List<MeshPacket> = store.getPackets()
+    fun getHistory(): List<MeshPacket> = store.getPackets().filter { it.ts > clearedAt }
+
+    fun clearHistory() {
+        clearedAt = System.currentTimeMillis()
+        clearPrefs.edit().putLong("cleared_at", clearedAt).apply()
+        seenIds.clear()
+    }
 
     fun saveEmergencyNumber(number: String) {
         profile = profile.copy(emergencySmsNumber = number.trim())
@@ -72,6 +81,7 @@ class MeshController(context: Context) {
             ttl = 5,
             srcId = profile.guestId,
             srcName = profile.displayName,
+            emergencyNumber = profile.emergencySmsNumber,
             lat = lat,
             lng = lng,
             payload = text
@@ -80,7 +90,6 @@ class MeshController(context: Context) {
         return packet
     }
 
-    // GPS leke SOS bhejta hai, live fix nahi mila to cached location use hogi
     fun sendSosWithGps(category: AlertCategory, text: String, onDone: (MeshPacket) -> Unit) {
         locationHelper.getLocation { lat, lng, _ ->
             val packet = sendSos(category, text, lat, lng)
@@ -99,6 +108,7 @@ class MeshController(context: Context) {
         val packet = runCatching {
             gson.fromJson(String(bytes, Charsets.UTF_8), MeshPacket::class.java)
         }.getOrNull() ?: return
+        if (packet.ts <= clearedAt) return
 
         val isNew: Boolean = synchronized(seenIds) { seenIds.add(packet.id) }
         if (!isNew) return
@@ -121,7 +131,7 @@ class MeshController(context: Context) {
 
     private fun tryEdgeSms(packet: MeshPacket) {
         if (packet.smsSent) return
-        val number = profile.emergencySmsNumber
+        val number = packet.emergencyNumber.ifBlank { profile.emergencySmsNumber }
         if (number.isBlank()) return
         val sent = smsHelper.sendEdgeSms(packet, number)
         if (sent) {
@@ -142,7 +152,7 @@ class MeshController(context: Context) {
     }
 
     private fun resendStoredSos() {
-        val recent = store.getPackets()
+        val recent = getHistory()
             .filter { it.mode == PacketMode.SOS && it.ttl > 0 }
             .takeLast(5)
         recent.forEach {

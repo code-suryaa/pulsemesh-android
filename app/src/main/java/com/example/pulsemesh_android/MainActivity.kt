@@ -7,34 +7,48 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.pulsemesh_android.data.LocalStore
 import com.example.pulsemesh_android.mesh.MeshController
-import com.example.pulsemesh_android.model.AlertCategory
 import com.example.pulsemesh_android.model.MeshPacket
+import com.example.pulsemesh_android.model.UserProfile
+import com.example.pulsemesh_android.ui.ChatScreen
+import com.example.pulsemesh_android.ui.GuestLoginScreen
+import com.example.pulsemesh_android.ui.MeshHomeScreen
+import com.example.pulsemesh_android.ui.PulseCyan
+import com.example.pulsemesh_android.ui.RadarScreen
+import com.example.pulsemesh_android.ui.SosScreen
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var controller: MeshController
+    private var lastSosTime = 0L
 
     private var peerCount by mutableStateOf(0)
     private var status by mutableStateOf("Starting...")
     private var messages by mutableStateOf<List<MeshPacket>>(emptyList())
     private var emergencyNumber by mutableStateOf("")
+    private var userProfile by mutableStateOf<UserProfile?>(null)
+    private var selectedTab by mutableStateOf("MESH")
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -45,11 +59,7 @@ class MainActivity : ComponentActivity() {
 
     private val smsPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            status = if (result.values.all { it }) {
-                "SMS permission granted - Edge SMS ready"
-            } else {
-                "SMS permission denied"
-            }
+            status = if (result.values.all { it }) "SMS permission granted - Edge SMS ready" else "SMS permission denied"
         }
 
     private fun requiredPermissions(): Array<String> {
@@ -67,97 +77,90 @@ class MainActivity : ComponentActivity() {
         return list.toTypedArray()
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
+    private fun startMesh() {
+        if (::controller.isInitialized) return
         controller = MeshController(this)
         controller.onPeerCountChanged = { peerCount = it }
         controller.onStatus = { status = it }
-        controller.onNewPacket = { packet ->
-            messages = (messages + packet).takeLast(20)
-        }
+        controller.onNewPacket = { packet -> messages = (messages + packet).takeLast(20) }
         messages = controller.getHistory()
         emergencyNumber = controller.profile.emergencySmsNumber
-
         permissionLauncher.launch(requiredPermissions())
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        userProfile = LocalStore(this).getProfile()
+        if (userProfile != null) startMesh()
 
         setContent {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp)
-            ) {
-                Text("PulseMesh - Phase 3 Test")
-                Spacer(Modifier.height(12.dp))
-                Text("My ID: ${controller.profile.guestId}")
-                Text("Name: ${controller.profile.displayName}")
-                Text("Peers: $peerCount")
-                Text("Status: $status")
-                Spacer(Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = emergencyNumber,
-                    onValueChange = { emergencyNumber = it },
-                    label = { Text("Emergency SMS Number") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        controller.saveEmergencyNumber(emergencyNumber)
-                        status = "Emergency number saved"
+            val profile = userProfile
+            if (profile == null) {
+                GuestLoginScreen(onLogin = { name, number, blood ->
+                    val newProfile = UserProfile(displayName = name, bloodGroup = blood, emergencySmsNumber = number)
+                    LocalStore(this@MainActivity).saveProfile(newProfile)
+                    userProfile = newProfile
+                    startMesh()
+                })
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().background(Color(0xFF050816)).padding(top = 32.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PULSEMESH", color = PulseCyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text("${profile.displayName}  •  ${profile.guestId}", color = Color.White, fontSize = 12.sp)
                     }
-                ) { Text("Save Emergency Number") }
-
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        smsPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.SEND_SMS,
-                                Manifest.permission.READ_PHONE_STATE
-                            )
-                        )
-                    }
-                ) { Text("Enable Edge SMS") }
-
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { controller.sendChat("Hello from ${controller.profile.guestId}") }
-                ) { Text("Send Test Chat") }
-
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        status = "Getting GPS..."
-                        controller.sendSosWithGps(AlertCategory.MEDICAL, "TEST SOS Medical - need help") {
-                            status = "SOS sent with GPS"
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        listOf("MESH", "CHAT", "SOS", "RADAR").forEach { tab ->
+                            Button(
+                                onClick = { selectedTab = tab },
+                                modifier = Modifier.weight(1f).padding(end = 4.dp).height(40.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedTab == tab) PulseCyan else Color.White.copy(alpha = 0.08f),
+                                    contentColor = if (selectedTab == tab) Color.Black else Color.White
+                                )
+                            ) { Text(tab, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
-                ) { Text("Send Test SOS (Medical + GPS)") }
-
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        controller.muteCurrentAlert()
-                        status = "Alarm muted - relay still ON"
-                    }
-                ) { Text("MUTE ALARM IN APK") }
-
-                Spacer(Modifier.height(16.dp))
-                Text("Messages:")
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(messages) { packet ->
-                        val loc = if (packet.lat != null && packet.lng != null) {
-                            " Loc: ${packet.lat}, ${packet.lng}"
-                        } else ""
-                        Text("${packet.srcName} [${packet.mode} ttl=${packet.ttl} hops=${packet.hops}] : ${packet.payload}$loc")
+                    Spacer(Modifier.height(8.dp))
+                    when (selectedTab) {
+                        "MESH" -> MeshHomeScreen(
+                            profile = profile, peerCount = peerCount, status = status,
+                            emergencyNumber = emergencyNumber, onEmergencyChange = { emergencyNumber = it },
+                            onSaveEmergency = { controller.saveEmergencyNumber(emergencyNumber); status = "Emergency number saved" },
+                            onEnableSms = { smsPermissionLauncher.launch(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE)) },
+                            onMute = { controller.muteCurrentAlert(); status = "Alarm muted - relay still ON" },
+                            onGoChat = { selectedTab = "CHAT" },
+                            onGoSos = { selectedTab = "SOS" }
+                        )
+                        "CHAT" -> ChatScreen(
+                            messages = messages, myId = controller.profile.guestId,
+                            onSend = { controller.sendChat(it) },
+                            onClear = { controller.clearHistory(); messages = emptyList() }
+                        )
+                        "SOS" -> SosScreen(
+                            onTrigger = { cat ->
+                                val now = System.currentTimeMillis()
+                                if (now - lastSosTime < 10000L) {
+                                    status = "Wait 10s between SOS"
+                                } else {
+                                    lastSosTime = now
+                                    status = "Getting GPS..."
+                                    controller.sendSosWithGps(cat, "SOS ${cat.label} - need help") { packet ->
+                                        status = if (packet.lat != null && packet.lng != null) {
+                                            "SOS sent • Loc: ${packet.lat}, ${packet.lng}"
+                                        } else {
+                                            "SOS sent — NO GPS"
+                                        }
+                                    }
+                                }
+                            },
+                            onMute = { controller.muteCurrentAlert(); status = "Alarm muted - relay still ON" }
+                        )
+                        "RADAR" -> RadarScreen(peerCount = peerCount, status = status)
                     }
                 }
             }

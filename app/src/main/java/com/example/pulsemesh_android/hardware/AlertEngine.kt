@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -28,10 +30,11 @@ class AlertEngine(context: Context) {
 
     private var toneGenerator: ToneGenerator? = null
     private var currentAlertId: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var toneRunnable: Runnable? = null
 
     fun trigger(packet: MeshPacket) {
         if (packet.mode != PacketMode.SOS) return
-        // Muted alert dobara nahi bajega, chahe dusre phone se wapas aaye
         if (store.isAlertMuted(packet.id)) return
 
         currentAlertId = packet.id
@@ -41,10 +44,10 @@ class AlertEngine(context: Context) {
         if (mode != AlertRingMode.RING_ONLY) {
             val pattern = patternFor(category)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(pattern, -1)
+                vibrator.vibrate(pattern, 0)
             }
         }
 
@@ -72,11 +75,18 @@ class AlertEngine(context: Context) {
         }
         runCatching {
             toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100)
-            toneGenerator?.startTone(tone, 2000)
+            val runnable = object : Runnable {
+                override fun run() {
+                    if (currentAlertId == null) return
+                    runCatching { toneGenerator?.startTone(tone, 2000) }
+                    handler.postDelayed(this, 2500)
+                }
+            }
+            toneRunnable = runnable
+            runnable.run()
         }
     }
 
-    // Mute sirf local alarm band karta hai, mesh relay band NAHI karta
     fun muteCurrentAlert() {
         currentAlertId?.let { store.muteAlertId(it) }
         stop()
@@ -94,6 +104,8 @@ class AlertEngine(context: Context) {
     }
 
     private fun stopTone() {
+        toneRunnable?.let { handler.removeCallbacks(it) }
+        toneRunnable = null
         runCatching {
             toneGenerator?.stopTone()
             toneGenerator?.release()
