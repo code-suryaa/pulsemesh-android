@@ -3,6 +3,7 @@ package com.example.pulsemesh_android
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -63,6 +64,7 @@ import com.example.pulsemesh_android.ui.PulseCyan
 import com.example.pulsemesh_android.ui.PulseMuted
 import com.example.pulsemesh_android.ui.RadarScreen
 import com.example.pulsemesh_android.ui.SosScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -106,34 +108,58 @@ fun PulseMeshApp(controller: MeshController) {
     var gpsText by remember { mutableStateOf("No GPS yet — go outdoors for a fix") }
     var sosStatus by remember { mutableStateOf("") }
     var lastSosAt by remember { mutableStateOf(0L) }
+    var meshStarted by remember { mutableStateOf(false) }
     var smsPermissionGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
         )
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        smsPermissionGranted = result[Manifest.permission.SEND_SMS] == true
-        hasSignal = controller.hasSignal()
-    }
+    val meshPermissions: Array<String> = mutableListOf<String>().apply {
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(Manifest.permission.BLUETOOTH_SCAN)
+            add(Manifest.permission.BLUETOOTH_ADVERTISE)
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+    }.toTypedArray()
 
-    LaunchedEffect(Unit) {
-        permissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_ADVERTISE,
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.SEND_SMS
-            )
-        )
+    fun hasMeshPermissions(): Boolean =
+        meshPermissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+
+    fun startMesh() {
+        if (meshStarted) return
         controller.onNewPacket = { history = controller.getHistory() }
         controller.onPeerCountChanged = { peerCount = it }
         controller.onStatus = { status = it }
         controller.start()
+        meshStarted = true
         hasSignal = controller.hasSignal()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        smsPermissionGranted = result[Manifest.permission.SEND_SMS] == true
+        if (hasMeshPermissions()) {
+            startMesh()
+        } else {
+            status = "Permissions needed — mesh cannot start. Allow Bluetooth + Location + Nearby Wi-Fi, then tap Restart Mesh."
+        }
+        hasSignal = controller.hasSignal()
+    }
+
+    LaunchedEffect(Unit) {
+        if (hasMeshPermissions()) {
+            startMesh()
+        } else {
+            permissionLauncher.launch(meshPermissions + Manifest.permission.SEND_SMS)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -209,7 +235,20 @@ fun PulseMeshApp(controller: MeshController) {
                             gpsText = gpsText,
                             onSosClick = { goToTab(2) },
                             onOpenChat = { goToTab(1) },
-                            onMuteAlarm = { controller.muteCurrentAlert() }
+                            onMuteAlarm = { controller.muteCurrentAlert() },
+                            onRestartMesh = {
+                                if (!hasMeshPermissions()) {
+                                    permissionLauncher.launch(meshPermissions + Manifest.permission.SEND_SMS)
+                                } else {
+                                    scope.launch {
+                                        controller.stop()
+                                        meshStarted = false
+                                        status = "Restarting mesh..."
+                                        delay(600)
+                                        startMesh()
+                                    }
+                                }
+                            }
                         )
                         1 -> ChatScreen(
                             profile = profile,

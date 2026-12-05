@@ -87,7 +87,8 @@ fun MeshHomeScreen(
     gpsText: String,
     onSosClick: () -> Unit,
     onOpenChat: () -> Unit,
-    onMuteAlarm: () -> Unit
+    onMuteAlarm: () -> Unit,
+    onRestartMesh: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -130,6 +131,15 @@ fun MeshHomeScreen(
                 StatusChip("0 KB Internet")
                 StatusChip("TTL 5")
             }
+        }
+        Button(
+            onClick = onRestartMesh,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = PulseCyan),
+            border = BorderStroke(1.5.dp, PulseCyan)
+        ) {
+            Text("Restart Mesh", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
