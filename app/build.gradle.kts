@@ -57,4 +57,6 @@ dependencies {
 
     // Fast JSON Serialization for Mesh Packets & Offline Storage
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
 }

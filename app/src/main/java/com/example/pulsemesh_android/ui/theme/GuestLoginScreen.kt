@@ -1,10 +1,11 @@
 package com.example.pulsemesh_android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,167 +13,225 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pulsemesh_android.model.UserProfile
 
 @Composable
-fun GuestLoginScreen(
-    onLogin: (displayName: String, emergencyNumber: String, bloodGroup: String) -> Unit
-) {
+fun GuestLoginScreen(onSave: (UserProfile) -> Unit) {
     var name by remember { mutableStateOf("") }
+    var blood by remember { mutableStateOf("O+") }
     var number by remember { mutableStateOf("") }
-    var bloodGroup by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
-
-    fun normalizeNumber(input: String): String? {
-        val digits = input.filter { it.isDigit() }
-        val cleaned = when {
-            digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
-            digits.length == 11 && digits.startsWith("0") -> digits.substring(1)
-            else -> digits
-        }
-        if (cleaned.length != 10) return null
-        if (cleaned[0] !in '6'..'9') return null
-        return "+91$cleaned"
-    }
-
     val bloodGroups = listOf("A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-")
+    val canSave = name.isNotBlank()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF050816), Color(0xFF0B1120), Color(0xFF0E1B2E))))
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(16.dp))
-        PulseLogo()
-        Spacer(Modifier.height(12.dp))
-        Text("PULSEMESH", color = PulseCyan, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Offline-First Emergency Mesh", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            "0 KB internet  •  No OTP  •  No account",
-            color = PulseMuted, fontSize = 13.sp, textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(24.dp))
-
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 2 }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LiquidBackground()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Spacer(Modifier.height(8.dp))
+            PulseLine(Modifier.fillMaxWidth().height(56.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Guest Login", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Welcome to", color = PulseWhite, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("PulseMesh", color = PulseWhite, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("Enter once. Your details stay on this phone only.", color = PulseMuted, fontSize = 13.sp)
-                    Spacer(Modifier.height(20.dp))
-
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Your Name") },
-                        placeholder = { Text("e.g. Surya") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                            focusedBorderColor = PulseCyan, unfocusedBorderColor = Color.Gray,
-                            focusedLabelColor = PulseCyan, unfocusedLabelColor = PulseMuted,
-                            cursorColor = PulseCyan
-                        )
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    OutlinedTextField(
-                        value = number,
-                        onValueChange = { number = it },
-                        label = { Text("Emergency Number (Family)") },
-                        placeholder = { Text("10-digit mobile number") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                            focusedBorderColor = PulseCyan, unfocusedBorderColor = Color.Gray,
-                            focusedLabelColor = PulseCyan, unfocusedLabelColor = PulseMuted,
-                            cursorColor = PulseCyan
-                        )
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text("This is the family number your SOS will reach. Do not enter your own phone number.", color = PulseMuted, fontSize = 12.sp)
-                    Spacer(Modifier.height(20.dp))
-
-                    Text("Blood Group (Optional)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        bloodGroups.take(4).forEach { group ->
-                            Button(
-                                onClick = { bloodGroup = if (bloodGroup == group) "" else group },
-                                modifier = Modifier.weight(1f).padding(end = 6.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (bloodGroup == group) PulseCyan else Color(0xFF1F2937),
-                                    contentColor = if (bloodGroup == group) Color.Black else Color.White
-                                )
-                            ) { Text(group, fontSize = 13.sp) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        bloodGroups.drop(4).forEach { group ->
-                            Button(
-                                onClick = { bloodGroup = if (bloodGroup == group) "" else group },
-                                modifier = Modifier.weight(1f).padding(end = 6.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (bloodGroup == group) PulseCyan else Color(0xFF1F2937),
-                                    contentColor = if (bloodGroup == group) Color.Black else Color.White
-                                )
-                            ) { Text(group, fontSize = 13.sp) }
-                        }
-                    }
-                    if (error != null) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(error!!, color = PulseRed, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    Button(
-                        onClick = {
-                            if (name.trim().length < 2) { error = "Enter your name"; return@Button }
-                            val normalized = normalizeNumber(number)
-                            if (normalized == null) { error = "Enter a valid 10-digit mobile number"; return@Button }
-                            error = null
-                            onLogin(name.trim(), normalized, bloodGroup)
-                        },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PulseCyan, contentColor = Color.Black)
-                    ) { Text("INITIALIZE OFFLINE CLUSTER →", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                    Text("Offline Emergency SOS • Guest Login", color = PulseCyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(16.dp))
+                Text("Name", color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                TextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = { Text("e.g. Surya") },
+                    leadingIcon = { PersonGlyph(Modifier.size(24.dp)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.White.copy(alpha = 0.06f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                        focusedTextColor = PulseWhite,
+                        unfocusedTextColor = PulseWhite,
+                        focusedLabelColor = PulseMuted,
+                        unfocusedLabelColor = PulseMuted
+                    )
+                )
+                Spacer(Modifier.height(14.dp))
+                Text("Blood Group", color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    bloodGroups.take(4).forEach { group ->
+                        BloodChip(group = group, selected = blood == group, onClick = { blood = group })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    bloodGroups.drop(4).forEach { group ->
+                        BloodChip(group = group, selected = blood == group, onClick = { blood = group })
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Emergency Number", color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Family number — Edge SMS goes here when you have no signal.",
+                    color = PulseMuted, fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                TextField(
+                    value = number,
+                    onValueChange = { number = it },
+                    placeholder = { Text("+91 XXXXX XXXXX") },
+                    leadingIcon = { PhoneGlyph(Modifier.size(24.dp)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.White.copy(alpha = 0.06f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                        focusedTextColor = PulseWhite,
+                        unfocusedTextColor = PulseWhite,
+                        focusedLabelColor = PulseMuted,
+                        unfocusedLabelColor = PulseMuted
+                    )
+                )
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF4DE3F5), Color(0xFF1FA8D8))))
+                        .clickable(enabled = canSave) {
+                            onSave(
+                                UserProfile(
+                                    displayName = name.trim(),
+                                    bloodGroup = blood,
+                                    emergencySmsNumber = number.trim()
+                                )
+                            )
+                        }
+                        .alpha(if (canSave) 1f else 0.5f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Initialize Offline Cluster", color = PulseDeep, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("No internet needed. No OTP. Data stays on your phone.", color = PulseMuted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.22f))
+                    .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Guest Mode • Offline • Secure", color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(20.dp))
-        Text("No server, no OTP. Bluetooth + Wi-Fi Direct creates a phone-to-phone mesh.", color = PulseMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun PulseLine(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val mid = h * 0.55f
+        val path = Path().apply {
+            moveTo(0f, mid)
+            lineTo(w * 0.30f, mid)
+            lineTo(w * 0.38f, mid)
+            lineTo(w * 0.42f, mid - h * 0.45f)
+            lineTo(w * 0.46f, mid + h * 0.35f)
+            lineTo(w * 0.50f, mid)
+            lineTo(w * 0.56f, mid - h * 0.25f)
+            lineTo(w * 0.60f, mid)
+            lineTo(w, mid)
+        }
+        drawPath(path, PulseCyan.copy(alpha = 0.25f), style = Stroke(width = 12f))
+        drawPath(path, PulseCyan, style = Stroke(width = 4f))
+    }
+}
+
+@Composable
+private fun PersonGlyph(modifier: Modifier = Modifier, color: Color = PulseCyan) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawCircle(color, radius = w * 0.17f, center = Offset(w * 0.5f, h * 0.30f), style = Stroke(width = 2.5f))
+        drawArc(
+            color, startAngle = 180f, sweepAngle = 180f, useCenter = false,
+            topLeft = Offset(w * 0.16f, h * 0.52f), size = Size(w * 0.68f, h * 0.62f),
+            style = Stroke(width = 2.5f)
+        )
+    }
+}
+
+@Composable
+private fun PhoneGlyph(modifier: Modifier = Modifier, color: Color = PulseCyan) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRoundRect(
+            color, topLeft = Offset(w * 0.30f, h * 0.06f), size = Size(w * 0.40f, h * 0.88f),
+            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f), style = Stroke(width = 2.5f)
+        )
+        drawLine(color, Offset(w * 0.43f, h * 0.18f), Offset(w * 0.57f, h * 0.18f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+        drawCircle(color, radius = 2f, center = Offset(w * 0.5f, h * 0.84f))
+    }
+}
+
+@Composable
+private fun BloodChip(group: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) PulseCyan else Color.White.copy(alpha = 0.10f))
+            .clickable { onClick() }
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            group,
+            color = if (selected) PulseDeep else PulseWhite,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

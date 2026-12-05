@@ -3,14 +3,18 @@ package com.example.pulsemesh_android
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,202 +22,285 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.example.pulsemesh_android.data.LocalStore
 import com.example.pulsemesh_android.mesh.MeshController
-import com.example.pulsemesh_android.model.MeshPacket
-import com.example.pulsemesh_android.model.UserProfile
+import com.example.pulsemesh_android.model.AlertCategory
 import com.example.pulsemesh_android.service.MeshForegroundService
 import com.example.pulsemesh_android.ui.ChatScreen
 import com.example.pulsemesh_android.ui.GuestLoginScreen
+import com.example.pulsemesh_android.ui.LiquidBackground
 import com.example.pulsemesh_android.ui.MeshHomeScreen
 import com.example.pulsemesh_android.ui.PulseCyan
+import com.example.pulsemesh_android.ui.PulseMuted
 import com.example.pulsemesh_android.ui.RadarScreen
 import com.example.pulsemesh_android.ui.SosScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
     private lateinit var controller: MeshController
-    private var lastSosTime = 0L
-    private var peerCount by mutableStateOf(0)
-    private var status by mutableStateOf("Starting...")
-    private var messages by mutableStateOf<List<MeshPacket>>(emptyList())
-    private var emergencyNumber by mutableStateOf("")
-    private var userProfile by mutableStateOf<UserProfile?>(null)
-    private var selectedTab by mutableStateOf("MESH")
-    private var lastLoc by mutableStateOf("No GPS yet — go outdoors for a fix")
-    private var edgeSmsReady by mutableStateOf(false)
-    private var edgeSmsEnabled by mutableStateOf(true)
-
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val allGranted = result.values.all { it }
-        status = if (allGranted) "Permissions granted" else "Some permissions denied - mesh may not work"
-        controller.start()
-    }
-
-    private val smsPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        edgeSmsReady = result.values.all { it }
-        status = if (edgeSmsReady) "SMS permission granted - Edge SMS ready" else "SMS permission denied"
-    }
-
-    private fun requiredPermissions(): Array<String> {
-        val list = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            list.add(Manifest.permission.BLUETOOTH_SCAN)
-            list.add(Manifest.permission.BLUETOOTH_ADVERTISE)
-            list.add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            list.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            list.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        list.add(Manifest.permission.ACCESS_FINE_LOCATION)
-        return list.toTypedArray()
-    }
-
-    private fun startMesh() {
-        if (::controller.isInitialized) return
-        controller = MeshController(this)
-        controller.onPeerCountChanged = { peerCount = it }
-        controller.onStatus = { status = it }
-        controller.onNewPacket = { packet -> messages = (messages + packet).takeLast(20) }
-        messages = controller.getHistory()
-        emergencyNumber = controller.profile.emergencySmsNumber
-        edgeSmsReady = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-        edgeSmsEnabled = controller.isEdgeSmsEnabled()
-        val serviceIntent = Intent(this, MeshForegroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
-        }
-        permissionLauncher.launch(requiredPermissions())
-    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-            if (::controller.isInitialized) {
-                controller.muteCurrentAlert()
-                status = "Alarm muted via volume button"
-            }
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (::controller.isInitialized) controller.muteCurrentAlert()
+            return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        userProfile = LocalStore(this).getProfile()
-        if (userProfile != null) startMesh()
-        setContent {
-            val profile = userProfile
-            if (profile == null) {
-                GuestLoginScreen(onLogin = { name, number, blood ->
-                    val newProfile = UserProfile(displayName = name, bloodGroup = blood, emergencySmsNumber = number)
-                    LocalStore(this@MainActivity).saveProfile(newProfile)
-                    userProfile = newProfile
-                    startMesh()
-                })
+        controller = MeshController(this)
+        ContextCompat.startForegroundService(this, Intent(this, MeshForegroundService::class.java))
+        setContent { PulseMeshApp(controller) }
+    }
+
+    override fun onDestroy() {
+        if (::controller.isInitialized) controller.stop()
+        stopService(Intent(this, MeshForegroundService::class.java))
+        super.onDestroy()
+    }
+}
+
+@Composable
+fun PulseMeshApp(controller: MeshController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf(controller.profile) }
+    var showLogin by remember { mutableStateOf(profile.displayName == "Survivor") }
+    var peerCount by remember { mutableStateOf(0) }
+    var status by remember { mutableStateOf("Searching for peers...") }
+    var history by remember { mutableStateOf(controller.getHistory()) }
+    var emergencyNumber by remember { mutableStateOf(profile.emergencySmsNumber) }
+    var edgeSmsEnabled by remember { mutableStateOf(controller.isEdgeSmsEnabled()) }
+    var hasSignal by remember { mutableStateOf(controller.hasSignal()) }
+    var gpsText by remember { mutableStateOf("No GPS yet — go outdoors for a fix") }
+    var sosStatus by remember { mutableStateOf("") }
+    var lastSosAt by remember { mutableStateOf(0L) }
+    var smsPermissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        smsPermissionGranted = result[Manifest.permission.SEND_SMS] == true
+        hasSignal = controller.hasSignal()
+    }
+
+    LaunchedEffect(Unit) {
+        permissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_ADVERTISE,
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.SEND_SMS
+            )
+        )
+        controller.onNewPacket = { history = controller.getHistory() }
+        controller.onPeerCountChanged = { peerCount = it }
+        controller.onStatus = { status = it }
+        controller.start()
+        hasSignal = controller.hasSignal()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { controller.stop() }
+    }
+
+    if (showLogin) {
+        GuestLoginScreen(onSave = { user ->
+            controller.updateProfile(user)
+            profile = controller.profile
+            emergencyNumber = profile.emergencySmsNumber
+            showLogin = false
+        })
+        return
+    }
+
+    val pagerState = rememberPagerState(pageCount = { 4 })
+    val selectedTab = pagerState.currentPage
+
+    fun goToTab(index: Int) {
+        scope.launch { pagerState.animateScrollToPage(index) }
+    }
+
+    fun sendSos(category: AlertCategory) {
+        val now = System.currentTimeMillis()
+        if (now - lastSosAt < 10_000) {
+            sosStatus = "Wait — SOS has a 10 second limit."
+            return
+        }
+        lastSosAt = now
+        controller.sendSosWithGps(category, "SOS ${category.label} - need help") { packet ->
+            sosStatus = if (packet.lat != null && packet.lng != null) {
+                gpsText = "Lat ${packet.lat}, Lng ${packet.lng}"
+                "SOS sent • Loc: ${packet.lat}, ${packet.lng}"
             } else {
-                Column(
-                    modifier = Modifier.fillMaxSize().background(Color(0xFF050816)).padding(top = 32.dp)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("PULSEMESH", color = PulseCyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Text("${profile.displayName} • ${profile.guestId}", color = Color.White, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        listOf("MESH", "CHAT", "SOS", "RADAR").forEach { tab ->
-                            Button(
-                                onClick = { selectedTab = tab },
-                                modifier = Modifier.weight(1f).padding(end = 4.dp).height(40.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (selectedTab == tab) PulseCyan else Color.White.copy(alpha = 0.08f),
-                                    contentColor = if (selectedTab == tab) Color.Black else Color.White
-                                )
-                            ) { Text(tab, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    when (selectedTab) {
-                        "MESH" -> MeshHomeScreen(
+                "SOS sent — NO GPS"
+            }
+            history = controller.getHistory()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LiquidBackground()
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    when (page) {
+                        0 -> MeshHomeScreen(
                             profile = profile,
                             peerCount = peerCount,
                             status = status,
                             emergencyNumber = emergencyNumber,
                             onEmergencyChange = { emergencyNumber = it },
-                            onSaveEmergency = { controller.saveEmergencyNumber(emergencyNumber); status = "Emergency number saved" },
-                            onEnableSms = {
-                                if (!edgeSmsReady) {
-                                    smsPermissionLauncher.launch(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE))
-                                } else {
-                                    val newVal = !edgeSmsEnabled
-                                    controller.setEdgeSmsEnabled(newVal)
-                                    edgeSmsEnabled = newVal
-                                    status = if (newVal) "Edge SMS enabled" else "Edge SMS disabled"
-                                }
+                            onSaveEmergency = {
+                                controller.saveEmergencyNumber(emergencyNumber)
+                                status = "Emergency number saved"
                             },
-                            onMute = { controller.muteCurrentAlert(); status = "Alarm muted - relay still ON" },
-                            onGoChat = { selectedTab = "CHAT" },
-                            onGoSos = { selectedTab = "SOS" },
-                            gpsText = lastLoc,
-                            edgeSmsReady = edgeSmsReady,
                             edgeSmsEnabled = edgeSmsEnabled,
-                            hasSignal = if (::controller.isInitialized) controller.hasSignal() else false,
+                            onEdgeSmsToggle = {
+                                if (!edgeSmsEnabled && !smsPermissionGranted) {
+                                    permissionLauncher.launch(arrayOf(Manifest.permission.SEND_SMS))
+                                }
+                                val next = !edgeSmsEnabled
+                                controller.setEdgeSmsEnabled(next)
+                                edgeSmsEnabled = next
+                            },
+                            hasSignal = hasSignal,
                             onTestSms = {
                                 val sent = controller.sendTestSms()
-                                status = if (sent) "Test SMS sent to ${controller.profile.emergencySmsNumber}" else "Test SMS failed — check signal + number"
+                                status = if (sent) "Test SMS sent to ${profile.emergencySmsNumber}"
+                                else "Test SMS failed — check signal, Edge SMS ON, and number"
+                            },
+                            gpsText = gpsText,
+                            onSosClick = { goToTab(2) },
+                            onOpenChat = { goToTab(1) },
+                            onMuteAlarm = { controller.muteCurrentAlert() }
+                        )
+                        1 -> ChatScreen(
+                            profile = profile,
+                            history = history,
+                            myGuestId = profile.guestId,
+                            onClearChat = {
+                                controller.clearHistory()
+                                history = controller.getHistory()
+                            },
+                            onSendChat = { text ->
+                                controller.sendChat(text)
+                                history = controller.getHistory()
                             }
                         )
-                        "CHAT" -> ChatScreen(
-                            messages = messages,
-                            myId = controller.profile.guestId,
-                            onSend = { controller.sendChat(it) },
-                            onClear = { controller.clearHistory(); messages = emptyList() }
+                        2 -> SosScreen(
+                            onSos = { sendSos(it) },
+                            onMute = { controller.muteCurrentAlert() },
+                            sosStatus = sosStatus
                         )
-                        "SOS" -> SosScreen(
-                            onTrigger = { cat ->
-                                val now = System.currentTimeMillis()
-                                if (now - lastSosTime < 10000L) {
-                                    status = "Wait 10s between SOS"
-                                } else {
-                                    lastSosTime = now
-                                    status = "Getting GPS..."
-                                    controller.sendSosWithGps(cat, "SOS ${cat.label} - need help") { packet ->
-                                        if (packet.lat != null && packet.lng != null) {
-                                            lastLoc = "Lat ${packet.lat}, Lng ${packet.lng}"
-                                            status = "SOS sent • Loc: ${packet.lat}, ${packet.lng}"
-                                        } else {
-                                            status = "SOS sent — NO GPS"
-                                        }
-                                    }
-                                }
-                            },
-                            onMute = { controller.muteCurrentAlert(); status = "Alarm muted - relay still ON" }
-                        )
-                        "RADAR" -> RadarScreen(peerCount = peerCount, status = status)
+                        3 -> RadarScreen(peerCount = peerCount, status = status)
                     }
                 }
             }
+            BottomNavBar(selectedTab = selectedTab, onSelect = { goToTab(it) })
         }
     }
+}
 
-    override fun onDestroy() {
-        stopService(Intent(this, MeshForegroundService::class.java))
-        if (::controller.isInitialized) controller.stop()
-        super.onDestroy()
+@Composable
+private fun BottomNavBar(selectedTab: Int, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        Triple("Mesh", Icons.Default.Share, 0),
+        Triple("Chat", Icons.Default.ChatBubble, 1),
+        Triple("SOS", Icons.Default.Warning, 2),
+        Triple("Radar", Icons.Default.MyLocation, 3)
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.18f)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .padding(top = 10.dp, bottom = 18.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { (label, icon, index) ->
+                val selected = selectedTab == index
+                val scale by animateFloatAsState(
+                    targetValue = if (selected) 1.12f else 1f,
+                    animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+                    label = "navScale"
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onSelect(index) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) PulseCyan.copy(alpha = 0.22f) else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (selected) PulseCyan else PulseMuted,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        label,
+                        color = if (selected) PulseCyan else PulseMuted,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
     }
 }
