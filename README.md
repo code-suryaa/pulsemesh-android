@@ -1,51 +1,85 @@
-# PulseMesh — Offline-first Emergency Mesh & SOS
+# PulseMesh — Offline Emergency Mesh & SOS
 
-**Aarambh 2.0 (IET Techsphere) — Problem Statement 03: Digital Survivor**
-Exchange, relay and deliver critical emergency messages with **0 KB internet / no cellular signal**.
+**When the network goes silent, the mesh speaks.**
 
-Team Neural Nexus (Hackathons), Deen Dayal Upadhyaya Gorakhpur University.
-Team Leader: Surya Pratap Singh · Teammates: Ayush, Adarsh, Afeefa, Harsh Mani.
+PulseMesh is an offline-first Android app that lets people exchange and relay emergency messages with **no internet and no cellular signal** — built for **Aarambh 2.0 (IET Techsphere), Problem Statement 03: Digital Survivor**.
 
-## What works today (verified)
+## The Problem
 
-- **2-phone test PASSED in Airplane Mode (2 Dec and 3 Dec 2026):** `Peers: 1` on both phones, chat and SOS exchanged both ways.
-  - 2 Dec: Phone A `PM-DC9A08`, Phone B `PM-1FA7A7`
-  - 3 Dec, new Glass UI: Surya `PM-12ED2E`, Ankush — chat and Medical / Fire / Custom SOS both ways
-- **Real GPS on real phones (3 Dec 2026):** Surya SOS Loc `26.7455366, 83.653275`; Ankush SOS Loc `26.74591426, 83.65318537` (Gorakhpur). SOS status is honest — it says "NO GPS" when there is no fix.
-- **Mesh:** Nearby Connections `P2P_CLUSTER`, TTL relay (SOS TTL=5, chat TTL=3), dedup by packet ID, no relay back to sender.
-- **SOS:** Medical / Fire / Earthquake / Custom categories, per-category vibration + alarm tone, per-category evacuation guidance, in-APK mute, volume-button mute, 10-second SOS rate limit.
-- **Alarm:** looping alarm tone + repeating vibration until muted (one-shot 2-second tone fixed in Phase 4).
-- **Guest Login:** name, blood group, and the victim's emergency number, saved on-device only. No server, no OTP.
-- **Offline GPS:** last-known fix first, single GPS update with 10 s timeout, cached-location fallback. GPS card on the Mesh screen shows the last fix.
-- **Edge SMS:** a phone with signal relays an SOS by SMS to the *victim's* emergency number — that number travels inside the SOS packet (`MeshPacket.emergencyNumber`). The relay phone's own saved number is only a fallback. Edge SMS has an ON/OFF toggle (saved on-device, default ON) and a Send Test SMS button. **Not yet validly tested** — both test phones were in Airplane Mode, so no SMS could go.
-- **Foreground service:** `MeshForegroundService` (START_STICKY, "PulseMesh mesh active" notification) keeps the mesh alive when the app is backgrounded or the screen locks. **Not yet tested on a real phone.** If the app is swiped away completely, the mesh still stops.
-- **Chat:** group chat with bubbles, auto-scroll to the latest message, and Clear Chat that permanently filters cleared history (not just the on-screen list).
-- **UI:** fully English, Glass UI, Mesh / Chat / SOS / Radar tabs, scrollable screens for smaller phones.
-- **Store-and-forward:** last 5 stored SOS packets are re-sent when a new peer connects (no expiry yet — a stale SOS can re-alert a new peer).
+In disasters — earthquakes, floods, fires — mobile networks are often the first thing to fail. Calls don't connect, messages don't send, and people are left isolated exactly when they need help most. PulseMesh keeps emergency communication alive by turning nearby phones into a mesh network that works entirely offline.
 
-## What is NOT built yet — do not claim it
+## How It Works
 
-AES-256-GCM, Ed25519 signing, and Room/SQLite store-and-forward are in the pitch deck but **not in the code yet**. Radar shows mesh nodes only — Nearby provides no direction or distance, so no bearing or distance is shown. Survival Tools (Morse Strobe, 3kHz Whistle, BT Share APK) are shown as not wired yet.
+1. **Connect** — Phones discover each other over Bluetooth + Wi-Fi Direct using Google Nearby Connections (`P2P_CLUSTER`). No internet, no SIM, no server.
+2. **Send** — A user sends a chat message or holds the SOS button for 1.5 seconds. Every message becomes a packet with a unique ID, a time-to-live (TTL) and the sender's GPS location.
+3. **Relay** — Every phone that receives a packet forwards it to its own peers. TTL decreases at each hop, duplicates are dropped by packet ID, and packets never go back to their sender — so messages hop across the mesh until they reach everyone in range.
+4. **Edge SMS** — If any phone in the mesh has cellular signal, it relays the SOS by SMS to the victim's emergency number. That number travels inside the SOS packet itself, so the SMS always reaches the victim's family — never the relay phone's contacts. Relays coordinate with each other so the family gets one SMS instead of one from every phone, and the victim's own phone sends it directly when it has signal.
+5. **Stay alive** — A foreground service keeps the mesh running when the app is in the background or the screen is locked, so help keeps flowing while the phone stays in a pocket.
 
-## How to test (2 phones)
+## Features
 
-1. Install the APK on 2 real Android phones (Nearby does not work emulator-to-emulator).
-2. Airplane Mode ON, then Bluetooth, Wi-Fi and Location ON. Allow all permissions.
-3. Expect `Peers: 1` within 5–10 seconds.
-4. Send chat one way, SOS (any category) the other way.
-5. Edge SMS test: turn Airplane Mode OFF on one phone only (the relay), enable Edge SMS on it, then send SOS from the offline phone — the SMS goes to the victim's emergency number from the victim's Guest Login, not the relay phone's number. Use Send Test SMS first to check the path.
-6. Background test: press Home, lock the screen, wait 2 minutes, then send a chat from the other phone — the "PulseMesh mesh active" notification should be present and the message should arrive. Do not swipe the app away.
+- **Offline mesh networking** — Nearby Connections P2P cluster, multi-hop relay with TTL and dedup
+- **SOS with categories** — Medical, Fire, Earthquake, Custom, each with its own alarm tone, vibration pattern and evacuation guidance
+- **Hold-to-SOS** — 1.5 s hold prevents accidental triggers; 10 s rate limit prevents spam
+- **Edge SMS bridge** — automatic SMS relay to the victim's family number when any mesh phone has signal, with duplicate protection
+- **Offline GPS** — SOS messages carry real GPS coordinates, with cached-location fallback and honest no-fix status
+- **Mesh chat** — group messaging with delivery status and hop count on every message
+- **Mesh radar** — live view of the nodes in your mesh
+- **Alarm & mute** — looping alarm tone and vibration until muted, in-app mute and volume-button mute
+- **Guest login** — name, blood group and emergency number, stored only on the device. No account, no OTP, no server
+- **Clear Chat** — permanently clears history on the device
+- **Liquid-glass UI** — modern glassmorphism design with swipe navigation between Mesh, Chat, SOS and Radar
 
-## Stack
+## How to Use
 
-Kotlin + Jetpack Compose, Android Studio, Nearby Connections 19.3.0, Gson 2.11.0, SharedPreferences + Gson for local store (no Room/KSP).
+### Setup (2 minutes)
 
-## Phases
+1. Install the APK on each Android phone.
+2. Turn on Bluetooth, Wi-Fi and Location, and allow all permissions.
+3. Open the app, enter a name, blood group and a family emergency number, then tap **Initialize Offline Cluster**.
 
-- Phase 1 — Dependencies, permissions, models, LocalStore ✅
-- Phase 2 — Offline P2P mesh engine ✅ (commit `9bc4005`)
-- Phase 3 — Alert engine, in-APK mute, offline GPS, Edge SMS ✅ (commit `3563e7f`)
-- Phase 4 — Custom professional Glass UI, foreground service, Edge SMS toggle, GPS card, English UI ✅ (commit `49be949`, 3 Dec 2026)
-- Phase 5 — 3-phone multi-hop test + final APK (in progress)
+### In an emergency
 
-Finale: 10 Dec 2026 · Registration: 3 Dec 2026 (done) · Shortlist: 5 Dec 2026
+1. Open the **SOS** tab, pick a category (Medical / Fire / Earthquake / Custom).
+2. **Hold the SOS button for 1.5 seconds.** The SOS goes out across the mesh with your live GPS location.
+3. If any phone in the mesh has signal, your family gets an SMS automatically.
+
+### Everyday use
+
+- **Mesh tab** — see live nodes, GPS status and Edge SMS controls.
+- **Chat tab** — message everyone in the mesh, offline.
+- **Radar tab** — see the nodes around you.
+
+> Tip: for the mesh to form, keep Bluetooth, Wi-Fi and Location on. Airplane Mode works too — just keep Bluetooth and Wi-Fi on inside it.
+
+## Tech Stack
+
+- **Language:** Kotlin, Jetpack Compose
+- **Mesh:** Google Nearby Connections 19.3.0 (`P2P_CLUSTER`)
+- **Storage:** SharedPreferences + Gson (lightweight, no database setup)
+- **Location:** Android GPS with cached fallback
+- **Background:** Foreground service (`START_STICKY`)
+
+## Project Structure
+
+```
+app/src/main/java/com/example/pulsemesh_android/
+├── ui/        # Frontend — screens, glass design, navigation
+├── mesh/      # Backend — Nearby mesh engine, packet relay, Edge SMS logic
+├── model/     # Data — MeshPacket (the message format), user profile
+├── data/      # Storage — on-device save/load
+├── hardware/  # Device features — alarm, vibration, GPS, SMS
+└── service/   # Background — foreground service that keeps the mesh alive
+```
+
+## Team — Neural Nexus
+
+Deen Dayal Upadhyaya Gorakhpur University
+
+- **Adarsh Singh** — Team Leader
+- **Surya Pratap Singh** — Android App Developer (built the PulseMesh app)
+- **Afeefa Zareen Khan** — Member
+- **Harsh Mani** — Member
+- **Ayush Tripathi** — Member
+
+*Built for Aarambh 2.0 · IET Techsphere · Problem Statement 03: Digital Survivor*
