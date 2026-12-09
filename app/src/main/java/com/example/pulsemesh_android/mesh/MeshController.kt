@@ -6,6 +6,7 @@ import android.os.Looper
 import com.example.pulsemesh_android.data.LocalStore
 import com.example.pulsemesh_android.hardware.AlertEngine
 import com.example.pulsemesh_android.hardware.LocationHelper
+import com.example.pulsemesh_android.hardware.NotificationHelper
 import com.example.pulsemesh_android.hardware.SmsHelper
 import com.example.pulsemesh_android.model.AlertCategory
 import com.example.pulsemesh_android.model.MeshPacket
@@ -18,6 +19,7 @@ class MeshController(context: Context) {
     private val store = LocalStore(context.applicationContext)
     private val gson = Gson()
     private val alertEngine = AlertEngine(context.applicationContext)
+    private val notificationHelper = NotificationHelper(context.applicationContext)
     private val locationHelper = LocationHelper(context.applicationContext)
     private val smsHelper = SmsHelper(context.applicationContext)
 
@@ -166,9 +168,11 @@ class MeshController(context: Context) {
         onNewPacket?.invoke(packet)
         if (packet.mode == PacketMode.SOS) {
             alertEngine.trigger(packet)
+            notificationHelper.showSos(packet)
             tryEdgeSms(packet, isOwn = false)
         } else if (packet.mode == PacketMode.CHAT) {
             alertEngine.triggerChatTick()
+            notificationHelper.showChat(packet)
         }
         if (packet.ttl > 0 && packet.srcId != profile.guestId) {
             val relayed = packet.copy(ttl = packet.ttl - 1, hops = packet.hops + 1)

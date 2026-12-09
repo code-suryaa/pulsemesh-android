@@ -7,8 +7,10 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -22,8 +24,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +85,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // App hamesha dark hai, isliye status bar ke icons halke rang ke
+        // rahenge — dark background par saaf dikhenge.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         controller = MeshController(this)
         ContextCompat.startForegroundService(this, Intent(this, MeshForegroundService::class.java))
         setContent { PulseMeshApp(controller) }
@@ -132,6 +142,21 @@ fun PulseMeshApp(controller: MeshController) {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
 
+    // Notification permission (Android 13+) — optional hai: deny karne par
+    // bhi mesh chalu hoga, sirf notification nahi aayega.
+    fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun allNeededPermissions(): Array<String> {
+        val list = meshPermissions.toMutableList()
+        list.add(Manifest.permission.SEND_SMS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        return list.toTypedArray()
+    }
+
     fun startMesh() {
         if (meshStarted) return
         controller.onNewPacket = { history = controller.getHistory() }
@@ -155,10 +180,10 @@ fun PulseMeshApp(controller: MeshController) {
     }
 
     LaunchedEffect(Unit) {
-        if (hasMeshPermissions()) {
+        if (hasMeshPermissions() && hasNotificationPermission()) {
             startMesh()
         } else {
-            permissionLauncher.launch(meshPermissions + Manifest.permission.SEND_SMS)
+            permissionLauncher.launch(allNeededPermissions())
         }
     }
 
@@ -203,7 +228,7 @@ fun PulseMeshApp(controller: MeshController) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         LiquidBackground()
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                     when (page) {
@@ -238,7 +263,7 @@ fun PulseMeshApp(controller: MeshController) {
                             onMuteAlarm = { controller.muteCurrentAlert() },
                             onRestartMesh = {
                                 if (!hasMeshPermissions()) {
-                                    permissionLauncher.launch(meshPermissions + Manifest.permission.SEND_SMS)
+                                    permissionLauncher.launch(allNeededPermissions())
                                 } else {
                                     scope.launch {
                                         controller.stop()
@@ -288,7 +313,9 @@ private fun BottomNavBar(selectedTab: Int, onSelect: (Int) -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .navigationBarsPadding()
+            .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -297,7 +324,7 @@ private fun BottomNavBar(selectedTab: Int, onSelect: (Int) -> Unit) {
                     )
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(28.dp))
             .padding(top = 10.dp, bottom = 18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

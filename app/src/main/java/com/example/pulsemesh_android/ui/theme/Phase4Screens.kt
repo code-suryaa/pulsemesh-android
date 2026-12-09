@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,7 +96,7 @@ fun MeshHomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -123,7 +124,7 @@ fun MeshHomeScreen(
         }
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(if (peerCount > 0) "$peerCount Nodes Live" else "Searching for peers...", color = PulseMuted, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("$peerCount", color = PulseCyan, fontSize = 96.sp, fontWeight = FontWeight.Bold)
+            Text("$peerCount", color = PulseCyan, fontSize = 72.sp, fontWeight = FontWeight.Bold)
             Text(status, color = PulseWhite, fontSize = 15.sp)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -154,7 +155,7 @@ fun MeshHomeScreen(
                     Text("Offline GPS — no internet needed", color = PulseMuted, fontSize = 12.sp)
                 }
                 Spacer(Modifier.width(10.dp))
-                MiniMap(Modifier.size(110.dp))
+                MiniMap(Modifier.size(96.dp))
             }
         }
         DarkCard(modifier = Modifier.fillMaxWidth()) {
@@ -242,7 +243,7 @@ fun MeshHomeScreen(
                 Text("Mute Alarm", fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -475,7 +476,8 @@ fun SosScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(240.dp)
+                    .fillMaxWidth(0.62f)
+                    .aspectRatio(1f)
                     .graphicsLayer { scaleX = scale; scaleY = scale }
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(Color(0xFFFF6B5E), PulseRed)))
@@ -545,7 +547,7 @@ fun RadarScreen(peerCount: Int, status: String) {
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(300.dp)) {
+            Canvas(modifier = Modifier.fillMaxWidth(0.8f).aspectRatio(1f)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 val r = size.width / 2f
                 drawCircle(color = PulseCyan.copy(alpha = 0.25f), radius = r, center = c, style = Stroke(width = 2f))
