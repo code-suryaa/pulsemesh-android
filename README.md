@@ -19,13 +19,14 @@ In disasters — earthquakes, floods, fires — mobile networks are often the fi
 ## Features
 
 - **Offline mesh networking** — Nearby Connections P2P cluster, multi-hop relay with TTL and dedup
-- **SOS with categories** — Medical, Fire, Earthquake, Custom, each with its own alarm tone, vibration pattern and evacuation guidance
+- **SOS with categories** — Medical, Fire, Earthquake, Custom, each with its own evacuation guidance, plus a distinct alarm tone and vibration
 - **Hold-to-SOS** — 1.5 s hold prevents accidental triggers; 10 s rate limit prevents spam
 - **Edge SMS bridge** — automatic SMS relay to the victim's family number when any mesh phone has signal, with duplicate protection
 - **Offline GPS** — SOS messages carry real GPS coordinates, with cached-location fallback and honest no-fix status
 - **Mesh chat** — group messaging with delivery status and hop count on every message
 - **Mesh radar** — live view of the nodes in your mesh
 - **Alarm & mute** — looping alarm tone and vibration until muted, in-app mute and volume-button mute
+- **System notifications** — chat and SOS alerts even when the app is in the background or the screen is locked
 - **Guest login** — name, blood group and emergency number, stored only on the device. No account, no OTP, no server
 - **Clear Chat** — permanently clears history on the device
 - **Liquid-glass UI** — modern glassmorphism design with swipe navigation between Mesh, Chat, SOS and Radar
@@ -68,7 +69,7 @@ app/src/main/java/com/example/pulsemesh_android/
 ├── mesh/      # Backend — Nearby mesh engine, packet relay, Edge SMS logic
 ├── model/     # Data — MeshPacket (the message format), user profile
 ├── data/      # Storage — on-device save/load
-├── hardware/  # Device features — alarm, vibration, GPS, SMS
+├── hardware/  # Device features — alarm, vibration, GPS, SMS, notifications
 └── service/   # Background — foreground service that keeps the mesh alive
 ```
 
@@ -78,8 +79,8 @@ Deen Dayal Upadhyaya Gorakhpur University
 
 - **Adarsh Singh** — Team Leader
 - **Surya Pratap Singh** — Android App Developer (built the PulseMesh app)
-- **Afeefa Zareen Khan** — Member
-- **Harsh Mani** — Member
-- **Ayush Tripathi** — Member
+- **Afeefa Zareen Khan** — UI/UX & Presentation
+- **Harsh Mani** — Frontend Support
+- **Ayush Tripathi** — Backend Support
 
 *Built for Aarambh 2.0 · IET Techsphere · Problem Statement 03: Digital Survivor*
