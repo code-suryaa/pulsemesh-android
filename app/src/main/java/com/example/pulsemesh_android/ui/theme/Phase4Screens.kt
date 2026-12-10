@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -94,6 +95,7 @@ fun MeshHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -291,7 +293,7 @@ fun ChatScreen(
     LaunchedEffect(history.size) {
         if (history.isNotEmpty()) listState.animateScrollToItem(history.size - 1)
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -330,12 +332,14 @@ fun ChatScreen(
             items(history) { packet ->
                 val isMine = packet.srcId == myGuestId
                 val isSos = packet.mode == PacketMode.SOS
+                val isSafe = packet.mode == PacketMode.CHAT && packet.payload.startsWith("I'm Safe")
                 val time = timeFmt.format(Date(packet.ts))
                 val meta = if (isMine) "$time · Delivered · offline"
                 else if (packet.hops > 0) "$time · Received · ${packet.hops} hop${if (packet.hops > 1) "s" else ""} away"
                 else "$time · Received · offline"
                 val bubbleBg: Modifier = when {
                     isSos -> Modifier.background(Brush.linearGradient(listOf(Color(0xFFFF6B5E), Color(0xFFD63A2F))))
+                    isSafe -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF2FBF71), Color(0xFF1E8E52))))
                     isMine -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF3D8BFF), Color(0xFF2B5FCC))))
                     else -> Modifier.background(Color.White.copy(alpha = 0.22f))
                 }
@@ -356,6 +360,14 @@ fun ChatScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) { Text("SOS", color = PulseWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             Spacer(Modifier.height(6.dp))
+                        } else if (isSafe) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(PulseGreen)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) { Text("SAFE", color = PulseDeep, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            Spacer(Modifier.height(6.dp))
                         } else if (!isMine) {
                             Text(packet.srcName, color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(2.dp))
@@ -372,6 +384,17 @@ fun ChatScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = { onSendChat("I'm Safe — ${profile.displayName} is OK") },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(containerColor = PulseGreen, contentColor = PulseDeep)
+        ) {
+            Text("I'm Safe", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text("tap to tell everyone you're OK", fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier
                 .fillMaxWidth()
@@ -381,15 +404,6 @@ fun ChatScreen(
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) {
-                AddGlyph(Modifier.size(24.dp), PulseWhite)
-            }
             TextField(
                 value = text,
                 onValueChange = { text = it },
@@ -436,10 +450,16 @@ fun SosScreen(
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
         label = "sosScale"
     )
+    val tipTitle = when (selected) {
+        AlertCategory.MEDICAL -> "First Aid — Medical"
+        AlertCategory.FIRE -> "Fire — Stay Safe"
+        AlertCategory.EARTHQUAKE -> "Earthquake — Stay Safe"
+        AlertCategory.CUSTOM -> "Emergency"
+    }
     val tip = when (selected) {
-        AlertCategory.MEDICAL -> "Call for help. Keep the victim still and warm."
-        AlertCategory.FIRE -> "Stay low below smoke. Block B, 2F."
-        AlertCategory.EARTHQUAKE -> "Drop, cover and hold on. Stay away from windows."
+        AlertCategory.MEDICAL -> "1. Keep the victim still and warm.\n2. Check breathing — if none, start CPR.\n3. Press clean cloth on heavy bleeding."
+        AlertCategory.FIRE -> "1. Stay low below smoke.\n2. Cover nose and mouth with a wet cloth.\n3. Never use lifts — take the stairs."
+        AlertCategory.EARTHQUAKE -> "1. Drop, cover and hold on.\n2. Stay away from windows and heavy objects.\n3. After shaking stops, move to open ground."
         AlertCategory.CUSTOM -> "Describe your emergency in the SOS message."
     }
     Column(
@@ -501,7 +521,7 @@ fun SosScreen(
             }
         }
         GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Evacuation Tip", color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(tipTitle, color = PulseCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(tip, color = PulseWhite, fontSize = 15.sp)
             Spacer(Modifier.height(10.dp))
             Button(
@@ -663,16 +683,6 @@ private fun DeleteGlyph(modifier: Modifier = Modifier, color: Color = PulseWhite
         drawLine(color, Offset(w * 0.38f, h * 0.14f), Offset(w * 0.62f, h * 0.14f), strokeWidth = 2.5f, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.38f, h * 0.44f), Offset(w * 0.38f, h * 0.72f), strokeWidth = 2f, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.62f, h * 0.44f), Offset(w * 0.62f, h * 0.72f), strokeWidth = 2f, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun AddGlyph(modifier: Modifier = Modifier, color: Color = PulseWhite) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawLine(color, Offset(w * 0.5f, h * 0.15f), Offset(w * 0.5f, h * 0.85f), strokeWidth = 3f, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.15f, h * 0.5f), Offset(w * 0.85f, h * 0.5f), strokeWidth = 3f, cap = StrokeCap.Round)
     }
 }
 

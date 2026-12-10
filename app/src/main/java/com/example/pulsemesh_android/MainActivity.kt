@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,10 +54,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.example.pulsemesh_android.mesh.MeshController
 import com.example.pulsemesh_android.model.AlertCategory
 import com.example.pulsemesh_android.service.MeshForegroundService
@@ -119,6 +123,19 @@ fun PulseMeshApp(controller: MeshController) {
     var sosStatus by remember { mutableStateOf("") }
     var lastSosAt by remember { mutableStateOf(0L) }
     var meshStarted by remember { mutableStateOf(false) }
+    // Keyboard khula ho to neeche wala nav bar chhup jayega — input keyboard
+    // ke just upar aayega, beech mein gap nahi rahega.
+    val view = LocalView.current
+    var imeVisible by remember { mutableStateOf(false) }
+    DisposableEffect(view) {
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            imeVisible = ViewCompat.getRootWindowInsets(view)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            true
+        }
+        view.viewTreeObserver.addOnPreDrawListener(listener)
+        onDispose { view.viewTreeObserver.removeOnPreDrawListener(listener) }
+    }
     var smsPermissionGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
@@ -297,7 +314,9 @@ fun PulseMeshApp(controller: MeshController) {
                     }
                 }
             }
-            BottomNavBar(selectedTab = selectedTab, onSelect = { goToTab(it) })
+            if (!imeVisible) {
+                BottomNavBar(selectedTab = selectedTab, onSelect = { goToTab(it) })
+            }
         }
     }
 }
