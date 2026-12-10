@@ -79,7 +79,7 @@ PulseMesh is an offline-first emergency mesh &amp; SOS Android app. When the int
 
 **Built at:** Deen Dayal Upadhyaya Gorakhpur University, Gorakhpur
 
-**Repo:** [Neural-Nex/PulseMesh](https://github.com/code-suryaa/pulsemesh-android/)
+**Repo:** [code-suryaa/pulsemesh-android](https://github.com/code-suryaa/pulsemesh-android/)
 
 ---
 
