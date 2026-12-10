@@ -83,8 +83,3 @@ PulseMesh is an offline-first emergency mesh &amp; SOS Android app. When the int
 
 ---
 
-<div align="center">
-
-*Idea sabka same hai — farak ye hai ki hamara app abhi, yahan, Airplane Mode mein chal raha hai.*
-
-</div>
